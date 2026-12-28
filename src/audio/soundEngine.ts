@@ -359,6 +359,107 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.2);
   }
+
+  /**
+   * Short, punchy cinematic AX STUDIO intro sound.
+   * Plays `public/studio_intro.mp3` if present; otherwise falls back seamlessly
+   * to a synthesized Web Audio API sub-bass whoosh + metallic harmonic chime.
+   * Returns 'played', 'blocked' (autoplay policy), or 'muted'.
+   */
+  public async playStudioIntro(forceSynthAfterGesture = false): Promise<'played' | 'blocked' | 'muted'> {
+    if (this.muted) return 'muted';
+
+    // 1) Try custom studio_intro.mp3 only when a real audio file is served
+    if (!forceSynthAfterGesture && typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const res = await fetch('./studio_intro.mp3', { method: 'HEAD' });
+        const contentType = res.headers.get('content-type') ?? '';
+        if (res.ok && contentType.startsWith('audio/')) {
+          const audio = new Audio('./studio_intro.mp3');
+          audio.volume = 0.85;
+          await audio.play();
+          return 'played';
+        }
+      } catch (err) {
+        // If browser strictly blocked autoplay on an actual audio file, surface 'blocked'
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          return 'blocked';
+        }
+        // Otherwise missing MP3 -> fall back to procedural Web Audio synth
+      }
+    }
+
+    // 2) Synthesized cinematic bass whoosh + metallic silver shimmer chime
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return 'blocked';
+
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return 'blocked';
+      }
+    }
+    if ((ctx.state as AudioContextState) !== 'running') {
+      return 'blocked';
+    }
+
+    const now = ctx.currentTime;
+
+    // Deep sub-bass cinematic riser -> punchy hit
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(38, now);
+    sub.frequency.exponentialRampToValueAtTime(86, now + 0.55);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 1.9);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.32, now + 0.52);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 2.25);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 2.3);
+
+    // Filtered air whoosh sweeping across the stereo spectrum
+    const whoosh = ctx.createBufferSource();
+    whoosh.buffer = this.noiseBuffer;
+    whoosh.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(180, now);
+    filter.frequency.exponentialRampToValueAtTime(2600, now + 0.62);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 1.5);
+    filter.Q.setValueAtTime(2.0, now);
+    const wg = ctx.createGain();
+    wg.gain.setValueAtTime(0.001, now);
+    wg.gain.linearRampToValueAtTime(0.16, now + 0.55);
+    wg.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+    whoosh.connect(filter);
+    filter.connect(wg);
+    wg.connect(ctx.destination);
+    whoosh.start(now);
+    whoosh.stop(now + 1.6);
+
+    // Crisp metallic studio chord shimmer on impact (0.58s)
+    const impact = now + 0.58;
+    const freqs = [220, 329.63, 440, 659.25, 880];
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, impact + i * 0.028);
+      g.gain.setValueAtTime(0.001, impact + i * 0.028);
+      g.gain.linearRampToValueAtTime(0.08 / (i * 0.35 + 1), impact + i * 0.028 + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, impact + 1.85);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(impact + i * 0.028);
+      osc.stop(impact + 1.9);
+    });
+
+    return 'played';
+  }
 }
 
 export const soundEngine = new SoundEngine();

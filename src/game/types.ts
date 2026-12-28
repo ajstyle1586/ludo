@@ -85,6 +85,7 @@ export interface UndoSnapshot {
   currentPlayerIndex: number;
   diceValue: number | null;
   consecutiveSixes: number;
+  dryTurnsSinceSix: Record<string, number>;
   winners: string[];
   turnCount: number;
   label: string;
@@ -100,6 +101,8 @@ export interface GameState {
   diceValue: number | null;
   lastRollId: number;
   consecutiveSixes: number;
+  dryTurnsSinceSix: Record<string, number>; // per-player consecutive turns without rolling a 6
+  pityDiceEnabled: boolean; // Fast Dice: guaranteed 6 after 4 dry turns when token in base
   legalTokenIds: string[];
   winners: string[]; // playerIds in finish order
   pendingMove: MoveAnimationData | null;
@@ -119,9 +122,11 @@ export type GameAction =
       customNames?: Record<number, string>;
       botSeats?: number[];
       allowUndo?: boolean;
+      pityDiceEnabled?: boolean;
     }
   | { type: 'RESET_TO_LOBBY' }
   | { type: 'RESTART_GAME' }
+  | { type: 'SET_PITY_DICE'; enabled: boolean }
   | { type: 'BEGIN_ROLL'; diceValue: number }
   | { type: 'FINISH_ROLL' }
   | { type: 'SELECT_TOKEN'; tokenId: string }

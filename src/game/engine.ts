@@ -40,6 +40,8 @@ export function createInitialLobbyState(): GameState {
     diceValue: null,
     lastRollId: 0,
     consecutiveSixes: 0,
+    dryTurnsSinceSix: {},
+    pityDiceEnabled: true,
     legalTokenIds: [],
     winners: [],
     pendingMove: null,
@@ -219,8 +221,50 @@ export function chooseBotMove(state: GameState): string | null {
   return bestId;
 }
 
+const UINT32_RANGE = 0x100000000; // 2^32
+const DICE_REJECTION_LIMIT = UINT32_RANGE - (UINT32_RANGE % 6); // 4294967292 (exact multiple of 6)
+
+/**
+ * Cryptographically secure uniform die roll (1..6) using rejection sampling
+ * to eliminate modulo bias completely (exact 1/6 = 16.666...% probability per face).
+ */
 export function rollFairDice(): number {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    while (true) {
+      cryptoObj.getRandomValues(buf);
+      const val = buf[0];
+      if (val < DICE_REJECTION_LIMIT) {
+        return (val % 6) + 1;
+      }
+    }
+  }
   return Math.floor(Math.random() * 6) + 1;
+}
+
+/**
+ * Rolls a die for `playerId` honoring the optional Fast Dice pity rule:
+ * if `pityDiceEnabled` is true, the player has >= 1 token locked in base (`step === -1`),
+ * and `dryTurnsSinceSix[playerId] >= 4` (i.e. 5th consecutive turn without a 6), return 6.
+ */
+export function rollDiceForPlayer(state: GameState, playerId: string): number {
+  if (state.pityDiceEnabled) {
+    const dryTurns = state.dryTurnsSinceSix[playerId] ?? 0;
+    const hasTokenInBase = state.tokens.some(
+      (t) => t.playerId === playerId && t.step === -1
+    );
+    if (dryTurns >= 4 && hasTokenInBase) {
+      return 6;
+    }
+  }
+  return rollFairDice();
+}
+
+function createZeroDryTurns(players: PlayerConfig[]): Record<string, number> {
+  const map: Record<string, number> = {};
+  for (const p of players) map[p.id] = 0;
+  return map;
 }
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
@@ -242,6 +286,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         players,
         tokens,
         currentPlayerIndex: 0,
+        dryTurnsSinceSix: createZeroDryTurns(players),
+        pityDiceEnabled: action.pityDiceEnabled ?? state.pityDiceEnabled,
         allowUndo: Boolean(action.allowUndo),
         undoSnapshot: null,
         eventCounter,
@@ -249,6 +295,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         toastMessage: `${players[0].name}'s turn to roll!`,
       };
     }
+
+    case 'SET_PITY_DICE':
+      return {
+        ...state,
+        pityDiceEnabled: action.enabled,
+      };
 
     case 'RESTART_GAME': {
       if (state.players.length === 0) return state;
@@ -261,6 +313,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         currentPlayerIndex: 0,
         diceValue: null,
         consecutiveSixes: 0,
+        dryTurnsSinceSix: createZeroDryTurns(state.players),
         legalTokenIds: [],
         winners: [],
         pendingMove: null,
@@ -286,6 +339,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         currentPlayerIndex: snap.currentPlayerIndex,
         diceValue: null,
         consecutiveSixes: snap.consecutiveSixes,
+        dryTurnsSinceSix: { ...snap.dryTurnsSinceSix },
         legalTokenIds: [],
         winners: snap.winners,
         pendingMove: null,
@@ -296,7 +350,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'RESET_TO_LOBBY':
-      return createInitialLobbyState();
+      return {
+        ...createInitialLobbyState(),
+        pityDiceEnabled: state.pityDiceEnabled,
+      };
 
     case 'CLEAR_TOAST':
       return { ...state, toastMessage: null };
@@ -310,6 +367,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             currentPlayerIndex: state.currentPlayerIndex,
             diceValue: state.diceValue,
             consecutiveSixes: state.consecutiveSixes,
+            dryTurnsSinceSix: { ...state.dryTurnsSinceSix },
             winners: [...state.winners],
             turnCount: state.turnCount,
             label: `${state.players[state.currentPlayerIndex]?.name ?? 'Player'}'s roll`,
@@ -331,6 +389,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const player = state.players[state.currentPlayerIndex];
       const dice = state.diceValue;
       const newSixCount = dice === 6 ? state.consecutiveSixes + 1 : 0;
+      const updatedDryTurns = {
+        ...state.dryTurnsSinceSix,
+        [player.id]: dice === 6 ? 0 : (state.dryTurnsSinceSix[player.id] ?? 0) + 1,
+      };
 
       let counter = state.eventCounter;
       const events: GameEvent[] = [];
@@ -354,6 +416,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           phase: 'WAITING_ROLL',
           currentPlayerIndex: nextIdx,
           consecutiveSixes: 0,
+          dryTurnsSinceSix: updatedDryTurns,
           legalTokenIds: [],
           turnCount: state.turnCount + 1,
           toastMessage: `Three 6s! ${player.name} forfeits turn`,
@@ -378,6 +441,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           phase: 'WAITING_ROLL',
           currentPlayerIndex: nextIdx,
           consecutiveSixes: 0,
+          dryTurnsSinceSix: updatedDryTurns,
           legalTokenIds: [],
           turnCount: state.turnCount + 1,
           toastMessage: `No legal moves for ${player.name}`,
@@ -390,6 +454,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...state,
         phase: 'WAITING_MOVE',
         consecutiveSixes: newSixCount,
+        dryTurnsSinceSix: updatedDryTurns,
         legalTokenIds: legalIds,
         toastMessage:
           legalIds.length === 1

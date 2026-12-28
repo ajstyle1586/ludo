@@ -8,6 +8,7 @@ import {
   Undo2,
   Sun,
   Crown,
+  Dices,
 } from 'lucide-react';
 import type { GameState } from '../../game/types';
 import { FINISH_STEP } from '../../game/engine';
@@ -19,6 +20,7 @@ interface PauseModalProps {
   wakeLock: WakeLockState;
   onResume: () => void;
   onToggleMute: () => void;
+  onTogglePityDice: (enabled: boolean) => void;
   onResetCamera: () => void;
   onUndo: () => void;
   onRestart: () => void;
@@ -31,6 +33,7 @@ export function PauseModal({
   wakeLock,
   onResume,
   onToggleMute,
+  onTogglePityDice,
   onResetCamera,
   onUndo,
   onRestart,
@@ -84,7 +87,7 @@ export function PauseModal({
         </div>
 
         {/* Utility Grid */}
-        <div className="grid grid-cols-2 gap-2 mb-3">
+        <div className="grid grid-cols-2 gap-2 mb-2.5">
           <button
             onClick={onToggleMute}
             className="flex items-center justify-center gap-2 py-2.5 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs font-bold text-amber-100 transition cursor-pointer"
@@ -103,6 +106,25 @@ export function PauseModal({
             Reset View
           </button>
         </div>
+
+        {/* Mid-Game Fast Dice Toggle */}
+        <label className="mb-3 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/6 border border-white/12 cursor-pointer hover:bg-white/10 transition">
+          <div className="flex items-center gap-2 text-xs text-sky-100">
+            <Dices className="w-4 h-4 text-amber-300 shrink-0" />
+            <div>
+              <div className="font-bold leading-tight">Fast Dice (Pity 6 after 4 turns)</div>
+              <div className="text-[10px] text-sky-200/65">
+                {state.pityDiceEnabled ? 'Fast Pity Mode ON' : '100% Pure Crypto Random'}
+              </div>
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={state.pityDiceEnabled}
+            onChange={(e) => onTogglePityDice(e.target.checked)}
+            className="w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
+          />
+        </label>
 
         {state.allowUndo && (
           <button

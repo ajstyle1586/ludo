@@ -22,10 +22,31 @@
 }
 
 .safe-area-hud {
-  padding-top: max(0.6rem, env(safe-area-inset-top));
-  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
-  padding-left: max(0.6rem, env(safe-area-inset-left));
-  padding-right: max(0.6rem, env(safe-area-inset-right));
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+  padding-left: max(0.65rem, env(safe-area-inset-left));
+  padding-right: max(0.65rem, env(safe-area-inset-right));
+}
+
+/* Ludo-themed dark royal blue geometric backdrop matching the 3D WebGL board */
+.ludo-royal-bg {
+  background-color: #07122a;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(25, 72, 166, 0.42), rgba(7, 18, 42, 0.92) 68%, #040a1a 100%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(96, 165, 250, 0.055) 0px,
+      rgba(96, 165, 250, 0.055) 1px,
+      transparent 1px,
+      transparent 44px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(251, 191, 36, 0.045) 0px,
+      rgba(251, 191, 36, 0.045) 1px,
+      transparent 1px,
+      transparent 44px
+    );
 }
 
 @keyframes pulseRing {
@@ -46,10 +67,115 @@
   }
 }
 
+@keyframes axReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+    letter-spacing: 0.48em;
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.0);
+    letter-spacing: 0.34em;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.06);
+    letter-spacing: 0.38em;
+  }
+}
+
+@keyframes axGlowSweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  65% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes titleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes dieSpin3D {
+  0% {
+    transform: perspective(260px) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  50% {
+    transform: perspective(260px) rotateX(180deg) rotateY(180deg) rotateZ(90deg);
+  }
+  100% {
+    transform: perspective(260px) rotateX(360deg) rotateY(360deg) rotateZ(180deg);
+  }
+}
+
+@keyframes shimmerBar {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
 .active-turn-glow {
   animation: pulseRing 1.55s ease-in-out infinite;
 }
 
 .roll-btn-pulse {
   animation: gentleBounce 1.3s ease-in-out infinite;
+}
+
+@keyframes axImageZoom {
+  0% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.ax-image-anim {
+  animation: axImageZoom 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ax-wordmark-anim {
+  animation: axReveal 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ax-sweep-anim {
+  animation: axGlowSweep 2.2s ease-in-out 0.35s forwards;
+}
+
+.title-float-anim {
+  animation: titleFloat 3.6s ease-in-out infinite;
+}
+
+.die-loader-spin {
+  animation: dieSpin3D 2.6s linear infinite;
+}
+
+.progress-shimmer {
+  background-size: 200% 100%;
+  animation: shimmerBar 1.8s linear infinite;
 }

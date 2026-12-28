@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { GameState } from '../../game/types';
 import { Board3D } from './Board3D';
@@ -8,9 +9,12 @@ import { Tokens3D } from './Tokens3D';
 import { Dice3D } from './Dice3D';
 import { ParticlesVFX, type ParticlesHandle } from './ParticlesVFX';
 
+export type CameraViewMode = '2d' | '3d';
+
 interface LudoSceneProps {
   state: GameState;
   cameraResetSignal: number;
+  viewMode: CameraViewMode;
   particlesRef: React.RefObject<ParticlesHandle | null>;
   onRollClick: () => void;
   onRollFinished: () => void;
@@ -18,47 +22,94 @@ interface LudoSceneProps {
   onMoveComplete: () => void;
 }
 
-const FOV_DEG = 40;
-const BASE_CAM_DIR_Y = 0.855; // steeper angled-top-down angle ideal for portrait mobile readability
+const FOV_DEG_3D = 40;
+const FOV_DEG_2D = 22; // Crisp low-FOV top-down view looks virtually flat like classic Ludo King
+const BASE_CAM_DIR_Y = 0.855;
 const BASE_CAM_DIR_Z = 0.518;
 
-function CameraRig({ resetSignal }: { resetSignal: number }) {
+function CameraRig({ resetSignal, viewMode }: { resetSignal: number; viewMode: CameraViewMode }) {
   const { camera, size } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
+  const desiredPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 21.5, 13.0));
+  const desiredTargetRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, 0.15));
+  const desiredFovRef = useRef<number>(FOV_DEG_3D);
+  const animatingRef = useRef<boolean>(false);
 
   useEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
-    const vFovRad = (FOV_DEG * Math.PI) / 180;
+    const isPortrait = aspect < 0.92;
+    const is2D = viewMode === '2d';
+    const fov = is2D ? FOV_DEG_2D : FOV_DEG_3D;
+    const vFovRad = (fov * Math.PI) / 180;
     const tanHalfV = Math.tan(vFovRad / 2);
     const tanHalfH = tanHalfV * aspect;
 
-    const isPortrait = aspect < 0.92;
-    // Portrait: dice sit above/below the board, so horizontal span only needs the board frame (~9.35)
-    // Landscape: dice sit beside the board (~11.4 half-width)
-    const needHalfW = isPortrait ? 9.45 : 11.45;
-    const needHalfH = isPortrait ? 12.8 : 9.85;
+    // Portrait: dice sit above/below the board, so horizontal span only needs board frame (~9.35)
+    // Landscape: dice sit beside the board (~11.45 half-width)
+    const needHalfW = isPortrait ? 9.4 : 11.45;
+    const needHalfH = isPortrait ? 12.6 : 9.85;
 
     const distForW = needHalfW / tanHalfH;
     const distForH = needHalfH / tanHalfV;
-    const distance = Math.max(22.5, Math.min(46, Math.max(distForW, distForH)));
+    const distance = Math.max(is2D ? 42 : 22.5, Math.min(is2D ? 96 : 46, Math.max(distForW, distForH)));
 
-    camera.position.set(0, distance * BASE_CAM_DIR_Y, distance * BASE_CAM_DIR_Z);
+    if (is2D) {
+      // Straight overhead vertical top-down view (tiny Z offset prevents gimbal singularity)
+      desiredPosRef.current.set(0, distance, 0.001);
+      desiredTargetRef.current.set(0, 0, 0);
+    } else {
+      desiredPosRef.current.set(0, distance * BASE_CAM_DIR_Y, distance * BASE_CAM_DIR_Z);
+      desiredTargetRef.current.set(0, 0, isPortrait ? 0.1 : 0.25);
+    }
+    desiredFovRef.current = fov;
+    animatingRef.current = true;
+  }, [resetSignal, viewMode, size.width, size.height]);
+
+  useFrame((_, rawDelta) => {
+    if (!animatingRef.current) return;
+    const dt = Math.min(rawDelta, 0.05);
+    const alpha = 1 - Math.exp(-9.5 * dt);
+
+    camera.position.lerp(desiredPosRef.current, alpha);
+
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFovRef.current, alpha);
+      camera.updateProjectionMatrix();
+    }
+
     if (controlsRef.current) {
-      controlsRef.current.target.set(0, 0, isPortrait ? 0.1 : 0.25);
+      controlsRef.current.target.lerp(desiredTargetRef.current, alpha);
       controlsRef.current.update();
     }
-  }, [resetSignal, camera, size.width, size.height]);
+
+    if (
+      camera.position.distanceTo(desiredPosRef.current) < 0.08 &&
+      camera instanceof THREE.PerspectiveCamera &&
+      Math.abs(camera.fov - desiredFovRef.current) < 0.08
+    ) {
+      camera.position.copy(desiredPosRef.current);
+      camera.fov = desiredFovRef.current;
+      camera.updateProjectionMatrix();
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(desiredTargetRef.current);
+        controlsRef.current.update();
+      }
+      animatingRef.current = false;
+    }
+  });
 
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
       enablePan={false}
+      enableRotate={viewMode === '3d'}
+      enableZoom={viewMode === '3d'}
       enableDamping
       dampingFactor={0.075}
       minDistance={12}
-      maxDistance={52}
-      minPolarAngle={0.14}
+      maxDistance={96}
+      minPolarAngle={0.0}
       maxPolarAngle={Math.PI * 0.43}
       target={[0, 0, 0.15]}
     />
@@ -68,6 +119,7 @@ function CameraRig({ resetSignal }: { resetSignal: number }) {
 export function LudoScene({
   state,
   cameraResetSignal,
+  viewMode,
   particlesRef,
   onRollClick,
   onRollFinished,
@@ -84,7 +136,7 @@ export function LudoScene({
       <Canvas
         shadows="percentage"
         dpr={[1, 2]}
-        camera={{ position: [0, 21.5, 13.0], fov: FOV_DEG, near: 0.5, far: 160 }}
+        camera={{ position: [0, 21.5, 13.0], fov: FOV_DEG_3D, near: 0.5, far: 180 }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
@@ -92,8 +144,8 @@ export function LudoScene({
           toneMappingExposure: 1.08,
         }}
       >
-        <color attach="background" args={['#07122a']} />
-        <fog attach="fog" args={['#07122a', 36, 78]} />
+        <color attach="background" args={['#0b192c']} />
+        <fog attach="fog" args={['#0b192c', 65, 150]} />
 
         {/* Lightweight Procedural Studio Environment (zero external HDR fetch) */}
         <Environment resolution={128} frames={1} environmentIntensity={0.62}>
@@ -173,7 +225,7 @@ export function LudoScene({
 
         <ParticlesVFX ref={particlesRef} />
 
-        <CameraRig resetSignal={cameraResetSignal} />
+        <CameraRig resetSignal={cameraResetSignal} viewMode={viewMode} />
       </Canvas>
     </div>
   );

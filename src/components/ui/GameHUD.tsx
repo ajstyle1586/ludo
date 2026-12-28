@@ -12,9 +12,13 @@ import { FINISH_STEP, isBaseShared } from '../../game/engine';
 import type { BaseId, GameState, PlayerConfig } from '../../game/types';
 import { DiceBadge } from './DiceBadge';
 
+import type { CameraViewMode } from '../three/LudoScene';
+
 interface GameHUDProps {
   state: GameState;
   muted: boolean;
+  viewMode: CameraViewMode;
+  onToggleViewMode: () => void;
   onToggleMute: () => void;
   onOpenPause: () => void;
   onUndo: () => void;
@@ -31,6 +35,8 @@ const CORNER_CLASSES: Record<BaseId, string> = {
 export function GameHUD({
   state,
   muted,
+  viewMode,
+  onToggleViewMode,
   onToggleMute,
   onOpenPause,
   onUndo,
@@ -157,7 +163,16 @@ export function GameHUD({
     <div className="pointer-events-none absolute inset-0 z-20">
       {/* Top-Center Minimal Utility Bar (leaves full phone width for corner HUDs) */}
       <div className="absolute top-[max(0.6rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 max-w-[92vw]">
-        <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-2xl bg-[#081533]/84 border border-white/15 backdrop-blur-md shadow-xl">
+        <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-2xl bg-[#081533]/88 border border-white/15 backdrop-blur-md shadow-xl">
+          <button
+            onClick={onToggleViewMode}
+            aria-label={`Switch to ${viewMode === '3d' ? '2D top-down' : '3D angled'} view`}
+            title={`Switch to ${viewMode === '3d' ? '2D Top-Down' : '3D Angled'} View`}
+            className="px-2.5 py-1.5 rounded-xl bg-amber-400/18 hover:bg-amber-400/28 border border-amber-300/45 text-[11px] font-black tracking-wide text-amber-200 active:scale-95 transition cursor-pointer"
+          >
+            {viewMode === '3d' ? '3D' : '2D'}
+          </button>
+          <span className="h-4 w-px bg-white/15 mx-0.5" />
           <button
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute Sound' : 'Mute Sound'}
