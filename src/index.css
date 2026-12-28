@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: ui-rounded, 'SF Pro Rounded', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.safe-area-hud {
+  padding-top: max(0.6rem, env(safe-area-inset-top));
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
+  padding-left: max(0.6rem, env(safe-area-inset-left));
+  padding-right: max(0.6rem, env(safe-area-inset-right));
+}
+
+@keyframes pulseRing {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.65), 0 0 22px rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(251, 191, 36, 0), 0 0 30px rgba(251, 191, 36, 0.6);
+  }
+}
+
+@keyframes gentleBounce {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.04);
+  }
+}
+
+.active-turn-glow {
+  animation: pulseRing 1.55s ease-in-out infinite;
+}
+
+.roll-btn-pulse {
+  animation: gentleBounce 1.3s ease-in-out infinite;
+}
